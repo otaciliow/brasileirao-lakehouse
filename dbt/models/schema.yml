@@ -1,0 +1,71 @@
+version: 2
+
+models:
+  - name: stg_partidas
+    columns:
+      - name: partida_id
+        tests:
+          - unique
+          - not_null
+      - name: resultado
+        tests:
+          - accepted_values:
+              values: ["mandante", "visitante", "empate"]
+
+  - name: stg_estatisticas
+    columns:
+      - name: partida_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_partidas')
+              field: partida_id
+
+  - name: stg_gols
+    columns:
+      - name: partida_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_partidas')
+              field: partida_id
+
+  - name: stg_cartoes
+    columns:
+      - name: partida_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_partidas')
+              field: partida_id
+      - name: cartao
+        tests:
+          - accepted_values:
+              values: ["Amarelo", "Vermelho"]
+
+  - name: mart_classificacao
+    columns:
+      - name: clube
+        tests:
+          - not_null
+      - name: pontos
+        tests:
+          - not_null
+
+  - name: mart_artilharia
+    columns:
+      - name: atleta
+        tests:
+          - not_null
+      - name: gols
+        tests:
+          - not_null
+
+  - name: mart_disciplina
+    columns:
+      - name: atleta
+        tests:
+          - not_null
+      - name: cartoes_total
+        tests:
+          - not_null
