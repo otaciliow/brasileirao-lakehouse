@@ -1,0 +1,123 @@
+services:
+  garage:
+    image: dxflrs/garage:v2.6.0
+    container_name: brasileirao-garage
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      GARAGE_CONFIG_FILE: /etc/garage.toml
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+    ports:
+      - "127.0.0.1:3900:3900"
+      - "127.0.0.1:3901:3901"
+      - "127.0.0.1:3902:3902"
+      - "127.0.0.1:3903:3903"
+
+  postgres:
+    image: postgres:16
+    container_name: brasileirao-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  spark:
+    build:
+      context: .
+      dockerfile: infra/spark/Dockerfile
+    image: brasileirao-spark:3.5.9-delta3.3.3
+    container_name: brasileirao-spark
+    profiles: ["spark"]
+    depends_on:
+      - garage
+    env_file:
+      - .env
+    environment:
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: garage
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      AWS_REGION: garage
+      AWS_DEFAULT_REGION: garage
+    volumes:
+      - .:/workspace
+      - spark_ivy:/home/spark/.ivy2
+    working_dir: /workspace
+    command: ["sleep", "infinity"]
+
+  airflow:
+    build:
+      context: .
+      dockerfile: infra/airflow/Dockerfile
+    image: brasileirao-airflow:3.4.1
+    container_name: brasileirao-airflow
+    profiles: ["airflow"]
+    depends_on:
+      - garage
+      - postgres
+    env_file:
+      - .env
+    environment:
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: garage
+      AWS_REGION: garage
+      AWS_DEFAULT_REGION: garage
+      POSTGRES_HOST: postgres
+      POSTGRES_INTERNAL_PORT: "5432"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/project/airflow/dags
+      AIRFLOW_CONN_BRASILEIRAO_POSTGRES: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PROJECT_HOST_PATH: C:/Users/otaci/Documents/Codes/data-engineer/brasileirao-lakehouse
+      COMPOSE_NETWORK: brasileirao-lakehouse_default
+      AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "180"
+      AIRFLOW__COSMOS__CACHE_DIR: /home/airflow/cosmos-cache
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /home/airflow/simple_auth_manager_passwords.json
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Bahia
+      TZ: America/Bahia
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - .:/opt/project
+      - airflow_home:/home/airflow
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["standalone"]
+
+  metabase:
+    image: metabase/metabase:v0.64.10
+    container_name: brasileirao-metabase
+    profiles: ["metabase"]
+    depends_on:
+      - postgres
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase_app
+      MB_DB_PORT: 5432
+      MB_DB_USER: ${POSTGRES_USER}
+      MB_DB_PASS: ${POSTGRES_PASSWORD}
+      MB_DB_HOST: postgres
+      JAVA_TIMEZONE: America/Bahia
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  garage_meta:
+  garage_data:
+  postgres_data:
+  spark_ivy:
+  airflow_home:
