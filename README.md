@@ -84,19 +84,49 @@ Volumes da ingestão atual:
 Pré-requisitos: Docker com Compose. Copie `.env.example` para `.env` e
 preencha as credenciais locais (Garage e Postgres).
 
-```powershell
+```bash
 # 1. Infraestrutura base (Garage + Postgres)
 docker compose up -d
+```
 
+Na primeira execução, crie o bucket e a chave de acesso no Garage:
+
+```bash
+docker compose exec garage /garage bucket create brasileirao-lakehouse
+docker compose exec garage /garage key create brasileirao-key
+docker compose exec garage /garage bucket allow \
+  --read --write --owner brasileirao-lakehouse --key brasileirao-key
+```
+
+O comando `key create` imprime o ID e o segredo da chave: copie os dois
+para `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no `.env`.
+
+```bash
 # 2. Orquestração (Airflow em http://127.0.0.1:8080)
 docker compose --profile airflow up -d airflow
+```
+
+Na primeira subida, fixe a senha do usuário `admin` (o Airflow gera uma
+aleatória a cada recriação do container se ela não estiver gravada):
+
+```bash
+docker compose --profile airflow exec airflow sh -c \
+  'printf "{\"admin\": \"SUA_SENHA\"}" > /home/airflow/simple_auth_manager_passwords.json'
+docker compose --profile airflow restart airflow
 ```
 
 Na UI do Airflow, dispare manualmente a DAG `brasileirao_lakehouse`. Ela roda,
 em ordem: ingestão Bronze → Silver (Spark em container próprio) → carga da
 Silver no Postgres → modelos e testes dbt via Cosmos.
 
-```powershell
+Antes do Metabase, crie o banco de aplicação dele:
+
+```bash
+docker compose exec postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "create database metabase_app;"'
+```
+
+```bash
 # 3. Dashboard (Metabase em http://127.0.0.1:3000)
 docker compose --profile metabase up -d metabase
 ```
