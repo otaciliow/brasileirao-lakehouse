@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: silver
+    tables:
+      - name: partidas
+      - name: estatisticas
+      - name: gols
+      - name: cartoes
