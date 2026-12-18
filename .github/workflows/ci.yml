@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Compilar scripts python
+        run: python -m compileall src airflow/dags
+
+      - name: Instalar dbt
+        run: pip install dbt-core==1.12.8 dbt-postgres==1.11.0
+
+      - name: Validar projeto dbt
+        working-directory: dbt
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        run: |
+          cp profiles.yml.example profiles.yml
+          dbt parse
+
+      - name: Validar Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
